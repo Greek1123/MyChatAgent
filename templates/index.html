@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Crawler Studio</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body data-default-output-dir="{{ default_output_dir }}">
+    <div class="page-shell">
+        <header class="hero">
+            <div class="hero-copy">
+                <p class="eyebrow">Crawler Studio</p>
+                <h1>输入网址，自动发现页面，持续沉淀你的语料库</h1>
+                <p class="hero-text">
+                    这个页面会调用本地爬虫，把网页正文保存成 <code>dataset.jsonl</code> 和单页文本文件。
+                    同一个来源反复运行时，会尽量跳过重复内容，方便你后续做清洗、向量化或训练前整理。
+                </p>
+            </div>
+            <div class="hero-panel">
+                <p>建议先从你明确有权使用、而且质量高的站点开始。</p>
+                <ul>
+                    <li>支持输入多个起始网址</li>
+                    <li>支持从 <code>sitemap.xml</code> 自动发现候选页面</li>
+                    <li>支持查看最近采集的数据</li>
+                </ul>
+            </div>
+        </header>
+
+        <main class="layout-grid">
+            <section class="card control-card">
+                <div class="section-head">
+                    <p class="section-kicker">1. Start Crawl</p>
+                    <h2>抓取配置</h2>
+                </div>
+
+                <form id="crawl-form" class="form-grid">
+                    <label class="field field-wide">
+                        <span>起始网址</span>
+                        <textarea id="seed-urls" name="seed_urls" rows="6" placeholder="每行一个网址，例如：&#10;https://example.com&#10;https://docs.example.com"></textarea>
+                    </label>
+
+                    <label class="field">
+                        <span>每个入口最多抓取页数</span>
+                        <input id="max-pages" name="max_pages" type="number" min="1" value="20">
+                    </label>
+
+                    <label class="field">
+                        <span>自动发现候选网址上限</span>
+                        <input id="discover-limit" name="discover_limit" type="number" min="1" value="10">
+                    </label>
+
+                    <label class="field">
+                        <span>请求间隔（秒）</span>
+                        <input id="delay" name="delay" type="number" min="0" step="0.1" value="1.0">
+                    </label>
+
+                    <label class="field">
+                        <span>自动更新间隔（分钟，0 表示只跑一次）</span>
+                        <input id="refresh-minutes" name="refresh_minutes" type="number" min="0" step="1" value="0">
+                    </label>
+
+                    <label class="field field-wide">
+                        <span>输出目录</span>
+                        <input id="output-dir" name="output_dir" type="text" value="{{ default_output_dir }}">
+                    </label>
+
+                    <label class="field field-wide checkbox-field">
+                        <input id="auto-discover" name="auto_discover" type="checkbox" checked>
+                        <span>自动从站点地图和首页链接中发现更多候选网址</span>
+                    </label>
+
+                    <label class="field field-wide">
+                        <span>User-Agent</span>
+                        <input id="user-agent" name="user_agent" type="text" value="MyDatasetCrawler/1.0">
+                    </label>
+
+                    <div class="button-row field-wide">
+                        <button type="submit" class="primary-btn">开始抓取</button>
+                        <button type="button" id="discover-btn" class="secondary-btn">先预览自动发现的网址</button>
+                        <button type="button" id="stop-btn" class="ghost-btn" disabled>停止当前任务</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card status-card">
+                <div class="section-head">
+                    <p class="section-kicker">2. Runtime</p>
+                    <h2>任务状态</h2>
+                </div>
+
+                <div id="job-status" class="status-panel empty">
+                    <p>还没有启动抓取任务。</p>
+                </div>
+
+                <div class="log-panel">
+                    <div class="log-head">
+                        <h3>运行日志</h3>
+                        <span id="active-job-id" class="job-chip">No Job</span>
+                    </div>
+                    <div id="job-logs" class="log-list">
+                        <p class="placeholder">日志会在这里滚动显示。</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card discovery-card">
+                <div class="section-head">
+                    <p class="section-kicker">3. Discovery</p>
+                    <h2>候选网址预览</h2>
+                </div>
+                <div id="discovery-results" class="discovery-list">
+                    <p class="placeholder">点击“先预览自动发现的网址”后，这里会列出 sitemap 和首页发现到的候选链接。</p>
+                </div>
+            </section>
+
+            <section class="card dataset-card">
+                <div class="section-head">
+                    <p class="section-kicker">4. Dataset</p>
+                    <h2>读取已保存的数据</h2>
+                </div>
+
+                <div class="dataset-toolbar">
+                    <label class="field">
+                        <span>关键词过滤</span>
+                        <input id="search-keyword" type="text" placeholder="例如：AI 或 Python">
+                    </label>
+
+                    <label class="field">
+                        <span>显示条数</span>
+                        <input id="record-limit" type="number" min="1" value="10">
+                    </label>
+
+                    <div class="button-row compact">
+                        <button type="button" id="load-records-btn" class="secondary-btn">读取数据</button>
+                    </div>
+                </div>
+
+                <div id="dataset-summary" class="summary-panel">
+                    <p class="placeholder">这里会显示数据集概览。</p>
+                </div>
+
+                <div id="record-list" class="record-list">
+                    <p class="placeholder">读取后，最近保存的记录会显示在这里。</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
